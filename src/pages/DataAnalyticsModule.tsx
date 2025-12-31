@@ -33,7 +33,7 @@ export default function DataAnalyticsModule(): JSX.Element {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [activeViews, setActiveViews] = useState<ActiveView[]>([]);
-  const itemsPerPage = 50;
+  const itemsPerPage = 10;
 
   useEffect(() => {
     let mounted = true;
@@ -55,25 +55,26 @@ export default function DataAnalyticsModule(): JSX.Element {
     return () => { mounted = false; };
   }, []);
 
+  // Effet pour gérer le changement de form
   useEffect(() => {
     if (!selectedForm) {
       setVisibleFields(new Set());
       setLoadedViewId(null);
       return;
     }
+
+    // Ne pas réinitialiser les champs si on a une vue chargée ou des champs déjà sélectionnés
+    if (loadedViewId || visibleFields.size > 0) return;
+
+    // Initialiser avec les premiers champs uniquement si aucun champ n'est sélectionné
     const subs = allSubmissions.filter(s => s.formName === selectedForm);
     const allKeys = new Set<string>();
     subs.forEach(s => Object.keys(s.data || {}).forEach(k => allKeys.add(k)));
-    setVisibleFields(prev => {
-      if (prev.size > 0) {
-        const intersection = new Set<string>(Array.from(allKeys).filter(k => prev.has(k)));
-        if (intersection.size > 0) return intersection;
-      }
-      const pick = Array.from(allKeys).slice(0, 6);
-      return new Set(pick);
-    });
+
+    const pick = Array.from(allKeys).slice(0, 6);
+    setVisibleFields(new Set(pick));
     setCurrentPage(1);
-  }, [selectedForm, allSubmissions]);
+  }, [selectedForm, allSubmissions, loadedViewId, visibleFields]);
 
   const submissionsForSelected = useMemo(() => {
     if (!selectedForm) return [] as FormSubmission[];
@@ -82,6 +83,7 @@ export default function DataAnalyticsModule(): JSX.Element {
 
   const visibleFieldsArray = useMemo(() => Array.from(visibleFields), [visibleFields]);
 
+
   const toggleField = (field: string) => {
     setVisibleFields(prev => {
       const next = new Set(prev);
@@ -89,8 +91,10 @@ export default function DataAnalyticsModule(): JSX.Element {
       else next.add(field);
       return next;
     });
-  };
-
+    // Quand on modifie manuellement les champs, on n'est plus sur une vue chargée
+    setLoadedViewId(null);
+  }
+  // la fonction qui m aide a enregistre les view
   const handleSaveView = () => {
     if (!selectedForm) return alert('Select a form before saving the view.');
     if (!viewName.trim()) return alert("Give this view a name (e.g., 'Name + Weight').");
@@ -111,10 +115,12 @@ export default function DataAnalyticsModule(): JSX.Element {
   };
 
   const handleLoadView = (view: SavedView) => {
-    setSelectedForm(view.formName);
-    setVisibleFields(new Set(view.visibleFields));
-    setViewName(view.name);
+    // On met d'abord l'ID pour éviter que l'effet ne réinitialise les champs
     setLoadedViewId(view.id);
+    setSelectedForm(view.formName);
+    // On force un nouveau Set pour garantir la mise à jour
+    setVisibleFields(new Set([...view.visibleFields]));
+    setViewName(view.name);
     setCurrentPage(1);
   };
 
@@ -175,9 +181,10 @@ export default function DataAnalyticsModule(): JSX.Element {
         setLoading(false);
       });
   };
+  console.log({ visibleFieldsArray, filteredSubmissions })
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 p-6">
+    <div className="min-h-full bg-gray-900 text-gray-100 p-6">
       <PageHeader title='Data Exploration'
         subtitle='Select a form, choose columns and save your view.'
         actionLabel='Refresh'
@@ -219,7 +226,7 @@ export default function DataAnalyticsModule(): JSX.Element {
           </CollapsibleComponent>
         </section>
         <CollapsibleComponent title="Data Table View">
-          <DataTableView
+          <DataTableView 
             filteredSubmissions={filteredSubmissions}
             visibleFieldsArray={visibleFieldsArray}
             currentPage={currentPage}
@@ -250,7 +257,7 @@ export default function DataAnalyticsModule(): JSX.Element {
                 })();
 
                 return (
-                  <div key={av.view.id} className="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                  <div key={av.view.id} className="p-4">
                     <div className="flex justify-between items-center mb-4">
                       <h3 className="text-lg font-medium">{av.view.name} ({av.view.formName})</h3>
                       <div className="flex items-center gap-2">

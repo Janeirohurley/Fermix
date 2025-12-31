@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { FormField } from './types/formTypes';
+import FieldOptionsEditor from './FieldOptionsEditor';
 
 type ConditionType =
   | 'equals'
@@ -35,6 +36,7 @@ interface FieldDependenciesProps {
   allFields: FormField[];
   dependencies: Dependencies;
   onUpdate: (dependencies: Dependencies) => void;
+  onFieldUpdate: (field: FormField) => void;
 }
 
 const FieldDependencies: React.FC<FieldDependenciesProps> = ({
@@ -42,6 +44,7 @@ const FieldDependencies: React.FC<FieldDependenciesProps> = ({
   allFields,
   dependencies,
   onUpdate,
+  onFieldUpdate,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -116,6 +119,19 @@ const FieldDependencies: React.FC<FieldDependenciesProps> = ({
     const targetField = allFields.find((f) => f.id === showIf.fieldId);
     if (!targetField) return null;
 
+    // If the condition is per-specific-value and the target field provides options,
+    // we don't render a single-value input here because options are edited per-parent-value
+    // (FieldOptionsEditor will handle per-value option generation).
+    if (
+      showIf.condition === 'equals_with_specific_value' &&
+      ['select', 'radio', 'checkbox'].includes(targetField.type) &&
+      targetField.options &&
+      targetField.options.length > 0 &&
+      ['select', 'radio', 'checkbox'].includes(currentField.type)
+    ) {
+      return null;
+    }
+
     if (['select', 'radio', 'checkbox'].includes(targetField.type)) {
       const options = targetField.options || [];
       return (
@@ -154,7 +170,6 @@ const FieldDependencies: React.FC<FieldDependenciesProps> = ({
       />
     );
   };
-  console.log(currentField)
   return (
     <div className="mt-3 border border-gray-800 rounded-lg bg-gray-900 overflow-hidden">
       {/* Header */}
@@ -270,6 +285,34 @@ const FieldDependencies: React.FC<FieldDependenciesProps> = ({
                           {renderValueInput()}
                         </div>
 
+                          {/* Generate options for each dependent option */}
+                          {(() => {
+                            const targetField = allFields.find((f) => f.id === dependencies.showIf?.fieldId);
+                            return dependencies.showIf?.condition === 'equals_with_specific_value' &&
+                              targetField &&
+                              ['select', 'radio', 'checkbox'].includes(targetField.type) &&
+                              targetField.options &&
+                              targetField.options.length > 0 &&
+                              ['select', 'radio', 'checkbox'].includes(currentField.type) ? (
+                              <div>
+                                <label className="block text-xs text-gray-300 mb-1">
+                                  Generate Options for Each Dependent Value
+                                </label>
+                                <p className="text-xs text-gray-400 mb-2">
+                                  Options will be generated based on the selected field's values.
+                                </p>
+                                <FieldOptionsEditor
+                                  field={currentField}
+                                  onChange={onFieldUpdate}
+                                  dependentKeys={
+                                    (targetField.options || []).map((opt) =>
+                                      typeof opt === 'string' ? opt : opt.value
+                                    )
+                                  }
+                                />
+                              </div>
+                            ) : null;
+                          })()}
                         {/* Rule Preview */}
                         <div className="p-2 bg-gray-900 rounded-md border border-gray-700">
                           <div className="flex items-center gap-2 mb-1">
@@ -326,7 +369,7 @@ const FieldDependencies: React.FC<FieldDependenciesProps> = ({
                     </button>
                   </div>
                 )}
-               
+
 
                 {/* Examples */}
                 <div className="p-2 bg-gray-800 rounded-md border border-gray-700">

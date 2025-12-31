@@ -22,7 +22,7 @@ function SavedViewsPanel({
                 Saved Views
             </h4>
             <p className="text-sm text-gray-400 mb-2">Instantly recalls a configuration.</p>
-            <div className="space-y-2 max-h-56 overflow-auto">
+            <div className="space-y-2 max-h-56 overflow-auto scrollbar-custom">
                 {savedViews.length === 0 && <div className="text-sm text-gray-400">No saved views.</div>}
                 {savedViews.map(v => (
                     <div key={v.id} className="flex flex-col items-start justify-between gap-2 bg-gray-900/30 p-2 rounded-md border border-gray-700">

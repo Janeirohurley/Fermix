@@ -79,6 +79,11 @@ export interface FormField {
   placeholder?: string;
   obligatoire: boolean;
   options?: Option[];
+  /**
+   * Options dynamiques indexées par la valeur du champ parent dont dépend ce champ.
+   * Exemple: { "province_a": [{ label, value }, ...], "province_b": [...] }
+   */
+  dependentOptions?: Record<string, Option[]>;
   validation?: ValidationRules;
   layout?: 'vertical' | 'horizontal'; // Pour checkbox et radio
 }

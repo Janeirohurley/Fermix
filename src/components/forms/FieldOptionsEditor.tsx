@@ -1,20 +1,35 @@
-import React from "react";
+import React, { useState } from "react";
 import { Settings, Trash2, Plus } from "lucide-react";
-import type { FormField } from "./types/formTypes";
+import type { FormField, Option } from "./types/formTypes";
 
 interface FieldOptionsEditorProps {
     field: FormField;
     onChange: (updatedField: FormField) => void;
+    /**
+     * Si fourni, on affiche un éditeur d'options pour chaque clé (valeur du champ parent).
+     * La clé correspond à la valeur du champ dont dépend ce champ (ex: 'province_a').
+     */
+    dependentKeys?: string[];
 }
 
-const FieldOptionsEditor: React.FC<FieldOptionsEditorProps> = ({ field, onChange }) => {
+const FieldOptionsEditor: React.FC<FieldOptionsEditorProps> = ({ field, onChange, dependentKeys }) => {
     const showOptions = ["select", "checkbox", "radio"].includes(field.type);
+
+    // --- Comportement dépendant : options par clé ---
+    const [activeKey, setActiveKey] = useState<string | null>(
+        dependentKeys && dependentKeys.length > 0 ? dependentKeys[0] : null
+    );
 
     if (!showOptions) return null;
 
-    // === Gestion locale des options ===
+    // Helper pour layout
+    const updateLayout = (layout: "vertical" | "horizontal") => {
+        onChange({ ...field, layout });
+    };
+
+    // --- Comportement classique : options simples ---
     const addOption = () => {
-        const newOptions = [
+        const newOptions: Option[] = [
             ...(field.options || []),
             {
                 label: `Option ${(field.options?.length || 0) + 1}`,
@@ -41,9 +56,43 @@ const FieldOptionsEditor: React.FC<FieldOptionsEditorProps> = ({ field, onChange
         onChange({ ...field, options: filtered });
     };
 
-    const updateLayout = (layout: "vertical" | "horizontal") => {
-        onChange({ ...field, layout });
+
+    const getOptionsForKey = (key: string): Option[] => {
+        return (field.dependentOptions && field.dependentOptions[key]) || [];
     };
+
+    const setOptionsForKey = (key: string, opts: Option[]) => {
+        const newMap = { ...(field.dependentOptions || {}) } as Record<string, Option[]>;
+        newMap[key] = opts;
+        onChange({ ...field, dependentOptions: newMap });
+    };
+
+    const addOptionForKey = (key: string) => {
+        const opts = getOptionsForKey(key);
+        const newOpt = {
+            label: `Option ${opts.length + 1}`,
+            value: `option_${opts.length + 1}`,
+        } as Option;
+        setOptionsForKey(key, [...opts, newOpt]);
+    };
+
+    const updateOptionForKey = (key: string, index: number, newLabel: string) => {
+        const opts = getOptionsForKey(key);
+        const updated = [...opts];
+        updated[index] = { ...updated[index], label: newLabel, value: newLabel.toLowerCase().replace(/\s+/g, "_") };
+        setOptionsForKey(key, updated);
+    };
+
+    const removeOptionForKey = (key: string, index: number) => {
+        const opts = getOptionsForKey(key);
+        const filtered = opts.filter((_, i) => i !== index);
+        setOptionsForKey(key, filtered);
+    };
+
+    // Calcul du compteur d'options affiché
+    const totalOptionsCount = dependentKeys
+        ? dependentKeys.reduce((acc, k) => acc + getOptionsForKey(k).length, 0)
+        : (field.options || []).length;
 
     return (
         <div className="p-3 bg-gray-900 rounded-md space-y-2">
@@ -54,7 +103,7 @@ const FieldOptionsEditor: React.FC<FieldOptionsEditorProps> = ({ field, onChange
                     Options
                 </label>
                 <span className="text-xs text-gray-400 bg-gray-800 px-2 py-0.5 rounded-full">
-                    {(field.options || []).length} option(s)
+                    {totalOptionsCount} option(s)
                 </span>
             </div>
 
@@ -81,35 +130,87 @@ const FieldOptionsEditor: React.FC<FieldOptionsEditorProps> = ({ field, onChange
                 </div>
             )}
 
-            {/* Liste d'options */}
-            {(field.options || []).map((option, i) => (
-                <div key={i} className="flex items-center gap-2 group/option">
-                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-                    <input
-                        type="text"
-                        value={option.label}
-                        onChange={(e) => updateOption(i, e.target.value)}
-                        className="flex-1 px-2 py-1.5 bg-gray-700 border border-gray-600 rounded-md text-sm text-gray-100 focus:ring-1 focus:ring-blue-500"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => removeOption(i)}
-                        className="p-1 text-red-400 hover:text-red-300 opacity-0 group-hover/option:opacity-100"
-                    >
-                        <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                </div>
-            ))}
+            {/* Si dependentKeys fournis : affichage par clé */}
+            {dependentKeys && dependentKeys.length > 0 ? (
+                <div className="space-y-3">
+                    {/* Tabs / boutons pour chaque clé */}
+                    <div className="flex gap-2 flex-wrap">
+                        {dependentKeys.map((k) => (
+                            <button
+                                key={k}
+                                type="button"
+                                onClick={() => setActiveKey(k)}
+                                className={`px-2 py-0.5 text-xs rounded-md ${activeKey === k ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300'}`}>
+                                {k}
+                            </button>
+                        ))}
+                    </div>
 
-            {/* Ajouter une option */}
-            <button
-                onClick={addOption}
-                type="button"
-                className="mt-2 flex items-center gap-1.5 text-blue-400 text-xs hover:text-blue-300"
-            >
-                <Plus className="w-3.5 h-3.5" />
-                Ajouter une option
-            </button>
+                    {/* Editor pour la clé active */}
+                    {activeKey && (
+                        <div>
+                            {(getOptionsForKey(activeKey) || []).map((option, i) => (
+                                <div key={i} className="flex items-center gap-2 group/option">
+                                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+                                    <input
+                                        type="text"
+                                        value={option.label}
+                                        onChange={(e) => updateOptionForKey(activeKey, i, e.target.value)}
+                                        className="flex-1 px-2 py-1.5 bg-gray-700 border border-gray-600 rounded-md text-sm text-gray-100 focus:ring-1 focus:ring-blue-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => removeOptionForKey(activeKey, i)}
+                                        className="p-1 text-red-400 hover:text-red-300 opacity-0 group-hover/option:opacity-100"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                </div>
+                            ))}
+
+                            <button
+                                onClick={() => addOptionForKey(activeKey)}
+                                type="button"
+                                className="mt-2 flex items-center gap-1.5 text-blue-400 text-xs hover:text-blue-300"
+                            >
+                                <Plus className="w-3.5 h-3.5" />
+                                Ajouter une option pour "{activeKey}"
+                            </button>
+                        </div>
+                    )}
+                </div>
+            ) : (
+                /* Comportement original si pas de dependentKeys */
+                <>
+                    {(field.options || []).map((option, i) => (
+                        <div key={i} className="flex items-center gap-2 group/option">
+                            <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
+                            <input
+                                type="text"
+                                value={option.label}
+                                onChange={(e) => updateOption(i, e.target.value)}
+                                className="flex-1 px-2 py-1.5 bg-gray-700 border border-gray-600 rounded-md text-sm text-gray-100 focus:ring-1 focus:ring-blue-500"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => removeOption(i)}
+                                className="p-1 text-red-400 hover:text-red-300 opacity-0 group-hover/option:opacity-100"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    ))}
+
+                        <button
+                            onClick={addOption}
+                            type="button"
+                            className="mt-2 flex items-center gap-1.5 text-blue-400 text-xs hover:text-blue-300"
+                        >
+                            <Plus className="w-3.5 h-3.5" />
+                            Ajouter une option
+                        </button>
+                </>
+            )}
         </div>
     );
 };

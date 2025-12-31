@@ -170,11 +170,23 @@ const FormRenderer: React.FC<Props> = ({
             disabled={isPreview}
           >
             <option value="">Sélectionnez une option</option>
-            {field.options?.map((option, index) => (
-              <option key={index} value={typeof option === 'string' ? option : option.value}>
-                {typeof option === 'string' ? option : option.label}
-              </option>
-            ))}
+            {
+              // Prefer dependentOptions keyed by parent value when available
+              (() => {
+                const parentFieldId = field.validation?.showIf?.fieldId;
+                const parentValue = parentFieldId
+                  ? formData.find((f) => f.id === parentFieldId)?.value
+                  : undefined;
+                const optionsToShow = parentValue != null && field.dependentOptions
+                  ? field.dependentOptions[String(parentValue)] || field.options || []
+                  : field.options || [];
+                return optionsToShow.map((option, index) => (
+                  <option key={index} value={typeof option === 'string' ? option : option.value}>
+                    {typeof option === 'string' ? option : option.label}
+                  </option>
+                ));
+              })()
+            }
           </select>
         );
 
@@ -182,21 +194,30 @@ const FormRenderer: React.FC<Props> = ({
         const radioLayout = field.layout || 'vertical';
         return (
           <div className={`gap-3 ${radioLayout === 'horizontal' ? 'flex flex-wrap' : 'space-y-2'}`}>
-            {field.options?.map((option, index) => (
-              <label key={index} className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="radio"
-                  name={field.id}
-                  value={typeof option === 'string' ? option : option.value}
-                  checked={value === (typeof option === 'string' ? option : option.value)}
-                  onChange={(e) => handleInputChange(field.id, field.label, e.target.value)}
-                  className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-600 rounded bg-gray-700"
-                  required={field.obligatoire}
-                  disabled={isPreview}
-                />
-                <span className="text-gray-300">{typeof option === 'string' ? option : option.label}</span>
-              </label>
-            ))}
+            {(() => {
+              const parentFieldId = field.validation?.showIf?.fieldId;
+              const parentValue = parentFieldId
+                ? formData.find((f) => f.id === parentFieldId)?.value
+                : undefined;
+              const optionsToShow = parentValue != null && field.dependentOptions
+                ? field.dependentOptions[String(parentValue)] || field.options || []
+                : field.options || [];
+              return optionsToShow.map((option, index) => (
+                <label key={index} className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="radio"
+                    name={field.id}
+                    value={typeof option === 'string' ? option : option.value}
+                    checked={value === (typeof option === 'string' ? option : option.value)}
+                    onChange={(e) => handleInputChange(field.id, field.label, e.target.value)}
+                    className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-600 rounded bg-gray-700"
+                    required={field.obligatoire}
+                    disabled={isPreview}
+                  />
+                  <span className="text-gray-300">{typeof option === 'string' ? option : option.label}</span>
+                </label>
+              ));
+            })()}
             {error && <p className="text-red-400 text-xs mt-1">{error}</p>}
           </div>
         );
@@ -205,29 +226,38 @@ const FormRenderer: React.FC<Props> = ({
         const checkboxLayout = field.layout || 'vertical';
         return (
           <div className={`gap-3 ${checkboxLayout === 'horizontal' ? 'flex flex-wrap' : 'space-y-2'}`}>
-            {field.options?.map((option, index) => {
-              const optionValue = typeof option === 'string' ? option : option.value;
+            {(() => {
+              const parentFieldId = field.validation?.showIf?.fieldId;
+              const parentValue = parentFieldId
+                ? formData.find((f) => f.id === parentFieldId)?.value
+                : undefined;
+              const optionsToShow = parentValue != null && field.dependentOptions
+                ? field.dependentOptions[String(parentValue)] || field.options || []
+                : field.options || [];
               const checkedValues = value || [];
-              return (
-                <label key={index} className="flex items-center gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    value={optionValue}
-                    checked={checkedValues.includes(optionValue)}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        handleInputChange(field.id, field.label, [...checkedValues, optionValue]);
-                      } else {
-                        handleInputChange(field.id, field.label, checkedValues.filter((v: any) => v !== optionValue));
-                      }
-                    }}
-                    className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-600 rounded bg-gray-700"
-                    disabled={isPreview}
-                  />
-                  <span className="text-gray-300">{typeof option === 'string' ? option : option.label}</span>
-                </label>
-              );
-            })}
+              return optionsToShow.map((option, index) => {
+                const optionValue = typeof option === 'string' ? option : option.value;
+                return (
+                  <label key={index} className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      value={optionValue}
+                      checked={checkedValues.includes(optionValue)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          handleInputChange(field.id, field.label, [...checkedValues, optionValue]);
+                        } else {
+                          handleInputChange(field.id, field.label, checkedValues.filter((v: any) => v !== optionValue));
+                        }
+                      }}
+                      className="w-4 h-4 text-blue-500 focus:ring-blue-500 border-gray-600 rounded bg-gray-700"
+                      disabled={isPreview}
+                    />
+                    <span className="text-gray-300">{typeof option === 'string' ? option : option.label}</span>
+                  </label>
+                );
+              });
+            })()}
             {error && <p className="text-red-400 text-xs mt-1">{error}</p>}
           </div>
         );

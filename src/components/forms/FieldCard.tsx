@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState } from "react";
+import { useState, useMemo, useCallback } from "react";
 import type { FormField, FormGroup } from "./types/formTypes";
-import { GripVertical, Settings, Trash2, Link } from "lucide-react";
+import { GripVertical, Settings, Trash2, Link, ArrowUpDown } from "lucide-react";
 import ValidationEditor from "./ValidationEditor";
 import FieldDependencies from "./FieldDependencies";
 import { getFieldTypeIcon, getFieldTypeLabel } from "./utils/utils";
@@ -33,7 +33,8 @@ const FieldCard: React.FC<FieldCardProps> = ({
   const fieldTypeLabel = getFieldTypeLabel(field.type);
   const fieldTypeColor = "bg-blue-600";
 
-  const handleTypeChange = (newType: string) => {
+  // Optimisation des callbacks
+  const handleTypeChange = useCallback((newType: string) => {
     const updatedField = { ...field, type: newType as any };
     if (["select", "checkbox", "radio"].includes(newType)) {
       if (!updatedField.options || updatedField.options.length === 0) {
@@ -42,13 +43,19 @@ const FieldCard: React.FC<FieldCardProps> = ({
           { label: "Option 2", value: "option_2" },
         ];
       }
-      
-    } 
+    }
     onUpdate(index, updatedField);
-  };
+  }, [field, index, onUpdate]);
 
-  // === Groupes du champ ===
-  const fieldGroups = groupes.filter(g => g.fields.includes(field.id));
+  // === Groupes et dépendances ===
+  const fieldGroups = useMemo(() =>
+    groupes.filter(g => g.fields.includes(field.id))
+    , [groupes, field.id]);
+
+  const hasDependentOptions = useMemo(() =>
+    field.validation?.showIf?.condition === 'equals_with_specific_value' ||
+    Boolean(field.dependentOptions)
+    , [field]);
 
   return (
     <div className="bg-gray-800 border border-gray-700 rounded-lg shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden group">
@@ -90,6 +97,15 @@ const FieldCard: React.FC<FieldCardProps> = ({
                 </span>
                 <span>•</span>
                 <span>Champ #{index + 1}</span>
+                {hasDependentOptions && (
+                  <>
+                    <span>•</span>
+                    <span className="flex items-center gap-1 text-blue-400">
+                      <ArrowUpDown className="w-3 h-3" />
+                      Options dynamiques
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -154,11 +170,39 @@ const FieldCard: React.FC<FieldCardProps> = ({
           </div>
 
           {/* Options */}
-
-          <FieldOptionsEditor
-            field={field}
-            onChange={(updatedField) => onUpdate(index, updatedField)}
-          />
+          <div className={`transition-all duration-300 ${field.validation?.showIf?.condition === 'equals_with_specific_value' ? 'opacity-50' : ''}`}>
+            <div className="flex justify-end mb-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (field.options) {
+                    navigator.clipboard.writeText(JSON.stringify(field.options, null, 2))
+                      .then(() => alert('Options copiées !'))
+                      .catch(() => alert('Erreur lors de la copie'));
+                  }
+                }}
+                className="text-xs text-gray-400 hover:text-blue-400 flex items-center gap-1"
+              >
+                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+                </svg>
+                Copier les options
+              </button>
+            </div>
+            {field.validation?.showIf?.condition === 'equals_with_specific_value' ? (
+              <div className="text-sm text-gray-400 italic px-3 py-2 bg-gray-800/50 rounded-md border border-gray-700/50 flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Les options de ce champ sont gérées automatiquement selon la valeur du champ parent
+              </div>
+            ) : (
+              <FieldOptionsEditor
+                field={field}
+                onChange={(updatedField) => onUpdate(index, updatedField)}
+              />
+            )}
+          </div>
 
 
           {/* Validation */}
@@ -182,8 +226,23 @@ const FieldCard: React.FC<FieldCardProps> = ({
               const updatedValidation = { ...field.validation, ...dependencies };
               if (!dependencies.dependsOn) delete updatedValidation.dependsOn;
               if (!dependencies.showIf) delete updatedValidation.showIf;
-              onUpdate(index, { ...field, validation: updatedValidation });
+
+              // Build updated field
+              let updatedField: FormField = { ...field, validation: updatedValidation };
+
+              // If showIf is removed or its condition is not 'equals_with_specific_value',
+              // clear any dependentOptions that were previously set to avoid stale state.
+              if (!updatedValidation.showIf || updatedValidation.showIf.condition !== 'equals_with_specific_value') {
+                if ((updatedField as any).dependentOptions) {
+                  const tmp: any = { ...updatedField };
+                  delete tmp.dependentOptions;
+                  updatedField = tmp as FormField;
+                }
+              }
+
+              onUpdate(index, updatedField);
             }}
+            onFieldUpdate={(updatedField) => onUpdate(index, updatedField)}
           />
         </div>
       )}

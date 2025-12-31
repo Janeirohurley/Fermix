@@ -1,25 +1,10 @@
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { useMemo } from "react";
+import type { DataViewProps } from './types';
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
-import type { FormSubmission } from "../../db/db";
+// import type { FormSubmission } from "../../db/db";
 
 // Sub-component: DataGrid
-function DataGridView({
-    filteredSubmissions,
-    visibleFieldsArray,
-    currentPage,
-    setCurrentPage,
-    itemsPerPage,
-    searchTerm,
-    setSearchTerm,
-}: {
-    filteredSubmissions: FormSubmission[];
-    visibleFieldsArray: string[];
-    currentPage: number;
-    setCurrentPage: Dispatch<SetStateAction<number>>;
-    itemsPerPage: number;
-    searchTerm: string;
-    setSearchTerm: Dispatch<SetStateAction<string>>;
-}) {
+function DataGridView({ filteredSubmissions, visibleFieldsArray, currentPage, setCurrentPage, itemsPerPage, searchTerm, setSearchTerm }: DataViewProps) {
     const paginated = useMemo(() => {
         const start = (currentPage - 1) * itemsPerPage;
         return filteredSubmissions.slice(start, start + itemsPerPage);
